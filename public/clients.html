@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Ideal Client DB &amp; Sales Engine — Proclaim</title><link rel="stylesheet" href="/styles.css">
+<title>Ideal Client DB &amp; Sales Engine — PROclaim</title><meta name="description" content="Tiered ideal-client database and sales pipeline for PROclaim."><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#0b1220"><link rel="canonical" href="https://proclaim.zvalos.workers.dev/clients"><meta property="og:type" content="website"><meta property="og:site_name" content="PROclaim"><meta property="og:url" content="https://proclaim.zvalos.workers.dev/clients"><meta property="og:title" content="Ideal Client DB &amp; Sales Engine — PROclaim"><meta property="og:description" content="Tiered ideal-client database and sales pipeline for PROclaim."><meta property="og:image" content="https://proclaim.zvalos.workers.dev/og-card.jpg"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Ideal Client DB &amp; Sales Engine — PROclaim"><meta name="twitter:description" content="Tiered ideal-client database and sales pipeline for PROclaim."><meta name="twitter:image" content="https://proclaim.zvalos.workers.dev/og-card.jpg"><link rel="stylesheet" href="/styles.css">
 <style>
 .bars{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:20px}
 .bar-card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
@@ -18,7 +18,7 @@
     <a class="btn sm" href="/campaigns">7-Touch Email Campaigns →</a>
   </div>
 </div>
-<p style="color:var(--muted);margin-bottom:20px">Nationwide 50-state licensed US medical practice database sourced from the official CMS NPPES Registry, scored for Proclaim fit, gap-analyzed across <strong>WHO / WHERE / HOW</strong>, and wired straight into automated 7-touch email &amp; call/LinkedIn sales.</p>
+<p style="color:var(--muted);margin-bottom:20px">Nationwide 50-state licensed US medical practice database sourced from the official CMS NPPES Registry, scored for PROclaim fit, gap-analyzed across <strong>WHO / WHERE / HOW</strong>, and wired straight into automated 7-touch email &amp; call/LinkedIn sales.</p>
 
 <div class="kpis" id="kpis"></div>
 <div class="bars" id="bars"></div>
@@ -186,7 +186,7 @@ let currentNpi = null, cache = [];
     const first = (c.decision_maker_name || "there").split(/\s+/)[0];
     document.getElementById("m-script").textContent =
       `CALL OPENER (${c.phone || "lookup phone"}):\n` +
-      `"Hi ${first}, calling about ${c.organization_name} in ${c.city} — quick question: when your ${c.segment.toLowerCase()} claims go out, do you have anything checking visit notes for 99213→99214 under-coding and unbilled procedures before they hit the clearinghouse? We built Proclaim — $0 upfront, up to ${money(c.credit_tier_cents)} in year-end matching credit, and a free 10-second live tester at proclaim.zvalos.workers.dev. What's the best email to send your ${c.state} ROI link?"\n\n` +
+      `"Hi ${first}, calling about ${c.organization_name} in ${c.city} — quick question: when your ${c.segment.toLowerCase()} claims go out, do you have anything checking visit notes for 99213→99214 under-coding and unbilled procedures before they hit the clearinghouse? We built PROclaim — $0 upfront, up to ${money(c.credit_tier_cents)} in year-end matching credit, and a free 10-second live tester at proclaim.zvalos.workers.dev. What's the best email to send your ${c.state} ROI link?"\n\n` +
       `HOOK: ${c.recommended_hook}`;
     dlg.showModal();
   };

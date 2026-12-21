@@ -25,7 +25,7 @@ export const CARC_GUIDES: CarcGuide[] = [
     category: "Pre-Authorization (3% Fee Tier)", rate: "3% fee tier",
     summary: "The payer denied the claim because required prior authorization or precertification was not on file for the billed procedure, imaging, or medication.",
     rootCauses: ["Auth number obtained but omitted from CMS-1500 Box 23 / 837P Loop 2300 REF*G1.", "Clinical urgency justified retro-authorization but no request was submitted within the payer window.", "Ordering provider billed a CPT requiring plan-specific auth without checking eligibility rules."],
-    prevention: "Proclaim flags high-risk prior-auth CPTs and surfaces CARC 197 immediately upon 835 ingestion — charging only 3% on pre-auth recoveries.",
+    prevention: "PROclaim flags high-risk prior-auth CPTs and surfaces CARC 197 immediately upon 835 ingestion — charging only 3% on pre-auth recoveries.",
     appealSteps: ["Verify whether an existing authorization number exists in the EHR and resubmit as a corrected claim (Frequency Code 7) with REF*G1 populated.", "If no prior auth existed, submit a retroactive authorization request citing emergent/urgent clinical necessity with the signed visit note.", "Cite payer policy turnaround exceptions and attach peer-reviewed necessity support."],
     mcpTool: "parse_835 + draft_appeal", proclaimRule: "PREAUTH_CARCS (3% tier)",
   },
@@ -34,8 +34,8 @@ export const CARC_GUIDES: CarcGuide[] = [
     category: "Medical Necessity", rate: "High recovery rate",
     summary: "The payer accepted the procedure code syntax but rejected payment because the submitted ICD-10-CM diagnosis codes do not support medical necessity under NCD/LCD policy.",
     rootCauses: ["Generic or symptom-only diagnosis pointed to a diagnostic test (e.g., EKG, rapid strep, urine dipstick) instead of the confirmed clinical indication.", "Diagnosis pointer in Box 24E links to the wrong ICD-10 position.", "Missing clinical documentation linking symptoms, exam findings, and diagnostic plan."],
-    prevention: "Proclaim's `scrub_claim` enforces Medicare NCD/LCD medical-necessity rules across in-office diagnostics AND verifies diagnosis pointers before the claim leaves your EHR.",
-    appealSteps: ["Pull the encounter note via Proclaim and confirm documented signs, symptoms, and comorbidities supporting the ordered service.", "If a supported ICD-10 was documented in the chart but omitted from the claim, submit a corrected claim with the exact diagnosis pointer.", "For LCD disputes, generate a reconsideration letter quoting exact clinical note findings."],
+    prevention: "PROclaim's `scrub_claim` enforces Medicare NCD/LCD medical-necessity rules across in-office diagnostics AND verifies diagnosis pointers before the claim leaves your EHR.",
+    appealSteps: ["Pull the encounter note via PROclaim and confirm documented signs, symptoms, and comorbidities supporting the ordered service.", "If a supported ICD-10 was documented in the chart but omitted from the claim, submit a corrected claim with the exact diagnosis pointer.", "For LCD disputes, generate a reconsideration letter quoting exact clinical note findings."],
     mcpTool: "scrub_claim + draft_appeal", proclaimRule: "dx_not_supported + dx_pointer_invalid",
   },
   {
@@ -43,8 +43,8 @@ export const CARC_GUIDES: CarcGuide[] = [
     category: "Missing Information / Front-End Scrubbing", rate: "100% preventable pre-submission",
     summary: "The catch-all rejection for missing or malformed claim fields — invalid NPI check digits, missing 7th ICD-10 characters, broken ZIP codes, missing taxonomy, or absent CLIA/NDC identifiers.",
     rootCauses: ["Injury/fracture ICD-10 codes missing the required 7th encounter character (A/D/S).", "CLIA-waived tests (87880, 87804, 81002) billed to Medicare without Modifier QW.", "Billing provider 9-digit ZIP missing or malformed, blank rendering taxonomy, or missing NDC on Medicaid J-codes."],
-    prevention: "Proclaim's `scrub_claim` catches all 29 CMS-1500/837P and UB-04/837I completeness and format errors pre-submission — scoring 100% exact match across 2,000 synthetic claims.",
-    appealSteps: ["Read accompanying RARC remark codes on the 835 to pinpoint the exact missing element.", "Run the claim through Proclaim `scrub_claim` to isolate every malformed box/loop in one pass.", "Transmit a clean corrected claim immediately — no formal appeal committee needed."],
+    prevention: "PROclaim's `scrub_claim` catches all 29 CMS-1500/837P and UB-04/837I completeness and format errors pre-submission — scoring 100% exact match across 2,000 synthetic claims.",
+    appealSteps: ["Read accompanying RARC remark codes on the 835 to pinpoint the exact missing element.", "Run the claim through PROclaim `scrub_claim` to isolate every malformed box/loop in one pass.", "Transmit a clean corrected claim immediately — no formal appeal committee needed."],
     mcpTool: "scrub_claim", proclaimRule: "29 CMS-1500 / UB-04 edits",
   },
   {
@@ -52,7 +52,7 @@ export const CARC_GUIDES: CarcGuide[] = [
     category: "Bundling & Modifier 25 / NCCI", rate: "High urgent-care impact",
     summary: "The payer bundled your E/M visit or procedure into another same-day service because Modifier 25, Modifier 59/XS, or NCCI separation rules were missing or unsupported.",
     rootCauses: ["Office E/M (99202–99215) billed alongside a same-day minor procedure (nebulizer, laceration repair, splint, I&D, IM injection) without Modifier 25.", "NCCI Procedure-to-Procedure (PTP) column-1/column-2 pair submitted without a distinct procedural service modifier.", "Documentation did not clearly separate the evaluation and management decision-making from the procedure itself."],
-    prevention: "Proclaim's `precheck_visit` automatically flags missing Modifier 25 on same-day procedures AND `scrub_claim` executes CMS NCCI PTP edit checks before submission.",
+    prevention: "PROclaim's `precheck_visit` automatically flags missing Modifier 25 on same-day procedures AND `scrub_claim` executes CMS NCCI PTP edit checks before submission.",
     appealSteps: ["Verify the visit note demonstrates a significant, separately identifiable E/M service above and beyond the usual pre/post-procedure work.", "Append Modifier 25 to the E/M CPT (or appropriate X{EPSU}/59 modifier where NCCI indicator = 1).", "Resubmit with the highlighted clinical note excerpt proving separate MDM."],
     mcpTool: "precheck_visit + scrub_claim", proclaimRule: "missing_modifier + ncci_ptp",
   },
@@ -61,7 +61,7 @@ export const CARC_GUIDES: CarcGuide[] = [
     category: "Modifier Error", rate: "100% preventable",
     summary: "A modifier was applied to an ineligible CPT code (e.g., Modifier 25 on a non-E/M code) or a mandatory modifier (such as QW for CLIA-waived tests) was omitted.",
     rootCauses: ["Modifier 25 accidentally placed on a diagnostic lab or injection instead of the E/M line.", "Medicare/Medicaid CLIA-waived rapid tests submitted without Modifier QW.", "Bilateral or anatomical modifiers omitted where payer policy mandates laterality."],
-    prevention: "Proclaim's `scrub_claim` runs `mod25_non_em` and `missing_qw` automatically on every CMS-1500 claim before transmission.",
+    prevention: "PROclaim's `scrub_claim` runs `mod25_non_em` and `missing_qw` automatically on every CMS-1500 claim before transmission.",
     appealSteps: ["Audit Box 24D modifiers against CPT eligibility and payer CLIA rules.", "Remove invalid modifiers or append required QW/25/LT/RT modifiers.", "Submit a corrected claim referencing the original payer ICN."],
     mcpTool: "scrub_claim", proclaimRule: "mod25_non_em + missing_qw",
   },
@@ -70,7 +70,7 @@ export const CARC_GUIDES: CarcGuide[] = [
     category: "Timely Filing", rate: "Preventable via pre-submission monitoring",
     summary: "The payer received the claim past its contractual timely-filing window (90–180 days commercial, 12 months Medicare).",
     rootCauses: ["Claim stuck in clearinghouse rejection limbo without automated front-end scrubbing.", "Original claim sent to wrong payer ID and refiled late without proof of timely filing.", "Unworked 835 denials sitting in manual queues past reconsideration deadlines."],
-    prevention: "Proclaim's `scrub_claim` flags `timely_filing` risks before submission and AI agents connected to `/mcp` work every 835 denial the day it arrives.",
+    prevention: "PROclaim's `scrub_claim` flags `timely_filing` risks before submission and AI agents connected to `/mcp` work every 835 denial the day it arrives.",
     appealSteps: ["Retrieve clearinghouse 999/277CA acceptance report showing original timely submission date.", "Compile proof of original payer submission if coordination-of-benefits delay caused the late secondary filing.", "File a timely-filing reconsideration with timestamped EDI transmission proof."],
     mcpTool: "scrub_claim + draft_appeal", proclaimRule: "timely_filing",
   },
@@ -79,7 +79,7 @@ export const CARC_GUIDES: CarcGuide[] = [
     category: "Duplicate Submission", rate: "100% preventable",
     summary: "The payer rejected the claim or service line as an exact duplicate of a previously processed claim or duplicate line within the same claim.",
     rootCauses: ["Identical CPT/date-of-service line entered twice on the same CMS-1500 without distinct-service modifier or combined units.", "Unpaid claim re-sent as an original submission (Frequency 1) instead of a corrected claim (Frequency 7) or appeal.", "Repeat same-day test (e.g., two EKGs or repeat flu/strep) lacking Modifier 76/91."],
-    prevention: "Proclaim's `scrub_claim` detects `duplicate_line` collisions before transmission so true repeat procedures get proper units/modifiers and accidental duplicates never ship.",
+    prevention: "PROclaim's `scrub_claim` detects `duplicate_line` collisions before transmission so true repeat procedures get proper units/modifiers and accidental duplicates never ship.",
     appealSteps: ["Check whether the prior claim already paid; if so, adjust off the accidental duplicate.", "If genuinely distinct repeat services occurred same day, append Modifier 76 or 91 with time-stamped clinical documentation.", "If correcting a prior denial, resubmit with Frequency Code 7 and the original ICN."],
     mcpTool: "scrub_claim", proclaimRule: "duplicate_line",
   },
@@ -88,7 +88,7 @@ export const CARC_GUIDES: CarcGuide[] = [
     category: "Coverage / Benefit Exclusion", rate: "Requires contract & coding review",
     summary: "The billed CPT/HCPCS code is excluded under the patient's benefit plan or was billed under a non-covered screening/preventive code instead of a diagnostic code.",
     rootCauses: ["Diagnostic service accidentally coded with a routine screening ICD-10.", "Outpatient UB-04 revenue code billed without the required HCPCS/CPT code.", "Service excluded from plan benefits without an Advance Beneficiary Notice (ABN)."],
-    prevention: "Proclaim checks UB-04 `missing_hcpcs` and medical necessity mappings before submission so covered diagnostic services are never miscoded as non-covered screening.",
+    prevention: "PROclaim checks UB-04 `missing_hcpcs` and medical necessity mappings before submission so covered diagnostic services are never miscoded as non-covered screening.",
     appealSteps: ["Confirm whether the service was diagnostic rather than routine screening and correct ICD-10 if supported by the chart.", "Check payer fee schedule for covered equivalent HCPCS codes.", "Verify whether a signed ABN allows patient billing if truly non-covered."],
     mcpTool: "scrub_claim + draft_appeal", proclaimRule: "missing_hcpcs + dx_not_supported",
   },
@@ -97,7 +97,7 @@ export const CARC_GUIDES: CarcGuide[] = [
     category: "Eligibility / Coverage", rate: "Requires eligibility verification",
     summary: "The patient's policy terminated prior to the Date of Service (DOS).",
     rootCauses: ["Patient changed employers or Medicaid redetermination lapsed without front-desk re-verification.", "Claim billed to old plan ID on file instead of active replacement coverage.", "Date of Service typo placed encounter outside active coverage dates."],
-    prevention: "Proclaim maps CARC 27 automatically upon 835 ingestion and routes eligibility re-check tasks directly to your MCP workflow.",
+    prevention: "PROclaim maps CARC 27 automatically upon 835 ingestion and routes eligibility re-check tasks directly to your MCP workflow.",
     appealSteps: ["Run a real-time 270/271 eligibility check across secondary payers and state Medicaid portals.", "Verify DOS accuracy against the clinical encounter note.", "Bill active replacement coverage or route to patient responsibility with clear notice."],
     mcpTool: "parse_835 + update_claim_status", proclaimRule: "CARC_MAP['27']",
   },
@@ -106,7 +106,7 @@ export const CARC_GUIDES: CarcGuide[] = [
     category: "Demographics / Member ID", rate: "100% preventable",
     summary: "The payer could not match the member ID, subscriber name, DOB, or relationship on the submitted 837 claim.",
     rootCauses: ["Blank or transposed subscriber Member ID in Box 1a.", "Patient DOB entered after Date of Service or mismatched against payer enrollment file.", "Missing patient demographics or wrong payer ID routed claim to the wrong affiliate."],
-    prevention: "Proclaim's `scrub_claim` enforces `missing_member_id`, `dob_after_dos`, `missing_demographics`, and `missing_payer_id` before any 837 leaves the practice.",
+    prevention: "PROclaim's `scrub_claim` enforces `missing_member_id`, `dob_after_dos`, `missing_demographics`, and `missing_payer_id` before any 837 leaves the practice.",
     appealSteps: ["Compare insurance card scan against Box 1a Member ID, spelling, DOB, and payer ID.", "Correct demographic or payer routing error and transmit a clean claim immediately.", "Attach copy of insurance card if payer portal requires enrollment reconciliation."],
     mcpTool: "scrub_claim", proclaimRule: "missing_member_id + dob_after_dos + missing_demographics",
   },
@@ -115,7 +115,7 @@ export const CARC_GUIDES: CarcGuide[] = [
     category: "Payer Routing / COB", rate: "High recovery rate",
     summary: "The claim was transmitted to the wrong payer, wrong Medicare Advantage plan, or wrong regional MAC contractor.",
     rootCauses: ["Traditional Medicare billed when patient switched to a Medicare Advantage (Part C) plan.", "Wrong Payer ID selected in EHR clearinghouse table.", "Workers' comp or auto-injury claim accidentally routed to commercial health insurance."],
-    prevention: "Proclaim flags `missing_payer_id` pre-submission and categorizes CARC 109 immediately on 835 ingest for rapid rerouting.",
+    prevention: "PROclaim flags `missing_payer_id` pre-submission and categorizes CARC 109 immediately on 835 ingest for rapid rerouting.",
     appealSteps: ["Verify active primary payer / Medicare Advantage carrier via 270/271 eligibility.", "Update payer ID in practice management and transmit directly to the correct carrier.", "Include original rejection timestamp if secondary timely filing approaches."],
     mcpTool: "parse_835 + list_claims", proclaimRule: "missing_payer_id + CARC_MAP['109']",
   },
@@ -124,7 +124,7 @@ export const CARC_GUIDES: CarcGuide[] = [
     category: "Benefit Exclusion / NDC / Units", rate: "Requires J-code & MUE audit",
     summary: "The billed drug, DME, or in-clinic supply was rejected as non-covered or improperly coded under the plan's drug/supply rules.",
     rootCauses: ["Medicaid J-code drug line submitted without a valid 11-digit NDC.", "Drug units exceeded CMS Medically Unlikely Edits (MUE) threshold.", "Supply billed with an unbundled code instead of payer-covered HCPCS."],
-    prevention: "Proclaim's `scrub_claim` enforces `missing_ndc` on Medicaid drug lines AND runs CMS MUE unit limits (`mue_exceeded`) before submission.",
+    prevention: "PROclaim's `scrub_claim` enforces `missing_ndc` on Medicaid drug lines AND runs CMS MUE unit limits (`mue_exceeded`) before submission.",
     appealSteps: ["Verify J-code, NDC format (11 digits, no hyphens), and unit-of-measure math against the MAR/visit note.", "Check MUE limits and resubmit corrected units/NDC if malformed.", "For true plan exclusions, confirm patient benefit rules and appeal if medically necessary formulary exception applies."],
     mcpTool: "scrub_claim + draft_appeal", proclaimRule: "missing_ndc + mue_exceeded",
   },
@@ -146,12 +146,12 @@ export interface VerticalPage {
 export const VERTICAL_PAGES: VerticalPage[] = [
   {
     slug: "urgent-care",
-    badge: "Proclaim for Urgent Care Groups",
+    badge: "PROclaim for Urgent Care Groups",
     headline: "Stop losing $40,000+ per provider to under-coded visits and unbilled procedures.",
-    subhead: "Urgent care runs on thin margins and high encounter velocity. Proclaim audits every visit note against AMA 2021 E/M rules, catches missed rapid tests, nebulizers, splints, lacerations, and IM injections — and scrubs every CMS-1500 before it hits the clearinghouse.",
+    subhead: "Urgent care runs on thin margins and high encounter velocity. PROclaim audits every visit note against AMA 2021 E/M rules, catches missed rapid tests, nebulizers, splints, lacerations, and IM injections — and scrubs every CMS-1500 before it hits the clearinghouse.",
     painPoints: [
-      { title: "Invisible Front-End Leakage", body: "In our 1,000-claim synthetic benchmark, 116 under-coded visits and $5,326 in unbilled add-ons never showed up on any 835 remittance. Clearinghouses never catch them — Proclaim catches 100%." },
-      { title: "Modifier 25 & CLIA QW Rejections", body: "Same-day procedures without -25 trigger CARC 97 bundling; Medicare rapid strep/flu/UA without -QW triggers instant CARC 4/16 rejections. Proclaim catches both before submission." },
+      { title: "Invisible Front-End Leakage", body: "In our 1,000-claim synthetic benchmark, 116 under-coded visits and $5,326 in unbilled add-ons never showed up on any 835 remittance. Clearinghouses never catch them — PROclaim catches 100%." },
+      { title: "Modifier 25 & CLIA QW Rejections", body: "Same-day procedures without -25 trigger CARC 97 bundling; Medicare rapid strep/flu/UA without -QW triggers instant CARC 4/16 rejections. PROclaim catches both before submission." },
       { title: "Bidirectional Audit Protection", body: "Flags over-coded viral URIs billed at 99214 just as strictly as under-coded asthma exacerbations, quoting the exact chart sentence for every suggestion." },
     ],
     proofStat: "100%",
@@ -174,9 +174,9 @@ export const VERTICAL_PAGES: VerticalPage[] = [
   },
   {
     slug: "primary-care",
-    badge: "Proclaim for Primary Care & Family Medicine",
+    badge: "PROclaim for Primary Care & Family Medicine",
     headline: "Get paid for the complexity you actually manage — without audit anxiety.",
-    subhead: "Independent primary care clinics juggle multi-chronic patients, refills, labs, and pediatric workups. Proclaim reads the clinical context, verifies AMA 2021 MDM & time, protects against over-coding, and automates denied-claim appeals.",
+    subhead: "Independent primary care clinics juggle multi-chronic patients, refills, labs, and pediatric workups. PROclaim reads the clinical context, verifies AMA 2021 MDM & time, protects against over-coding, and automates denied-claim appeals.",
     painPoints: [
       { title: "Multi-Chronic MDM Recognition", body: "Correctly evaluates 2+ stable chronic conditions, acute systemic illness, independent historians (pediatrics), send-out labs, and prescription drug management." },
       { title: "Negation-Aware Chart Intelligence", body: "Understands 'rapid strep not performed, patient declined' and 'no fever' — eliminating false-positive coding flags that waste clinician time." },
@@ -200,9 +200,9 @@ export const VERTICAL_PAGES: VerticalPage[] = [
   },
   {
     slug: "rcm-agencies",
-    badge: "Proclaim for RCM & Medical Billing Companies",
+    badge: "PROclaim for RCM & Medical Billing Companies",
     headline: "Turn every biller into a 10x AI-assisted revenue recovery operator.",
-    subhead: "Stop burning margin on manual X12 835 spreadsheets and hand-typed reconsideration letters. Plug Claude or your internal RCM agents directly into Proclaim to parse 835s, triage CARCs, scrub 837P/837I claims, and draft appeals in seconds.",
+    subhead: "Stop burning margin on manual X12 835 spreadsheets and hand-typed reconsideration letters. Plug Claude or your internal RCM agents directly into PROclaim to parse 835s, triage CARCs, scrub 837P/837I claims, and draft appeals in seconds.",
     painPoints: [
       { title: "Automated 835 Ingestion & Triage", body: "Push raw X12 835 remittances via `POST /api/ingest` or `parse_835` MCP tool. Contractual write-offs (CARC 45) are automatically filtered from actionable denials." },
       { title: "5-Minute Client Onboarding", body: "Generate a 7-day AES-GCM encrypted EZ Quick Connect link for each client practice's EHR or clearinghouse — zero VPNs, zero IT tickets." },
@@ -222,9 +222,9 @@ claude mcp add --transport http proclaim \\
   },
   {
     slug: "ai-ehr-builders",
-    badge: "Proclaim for Healthcare AI, Scribes & EHR Builders",
+    badge: "PROclaim for Healthcare AI, Scribes & EHR Builders",
     headline: "Don't let your LLM hallucinate CPT codes. Give it a deterministic Medical Context Model.",
-    subhead: "Ambient AI scribes and clinical copilots excel at prose — not AMA 2021 MDM tables, Luhn NPIs, ICD-10 7th characters, or CMS-1500/UB-04 payer rules. Connect your agents to Proclaim over Streamable HTTP JSON-RPC 2.0 in five minutes.",
+    subhead: "Ambient AI scribes and clinical copilots excel at prose — not AMA 2021 MDM tables, Luhn NPIs, ICD-10 7th characters, or CMS-1500/UB-04 payer rules. Connect your agents to PROclaim over Streamable HTTP JSON-RPC 2.0 in five minutes.",
     painPoints: [
       { title: "Native Model Context Protocol", body: "Standard Streamable HTTP JSON-RPC 2.0 (`POST /mcp`) with machine-readable discovery at `/.well-known/mcp.json` and `/llms.txt`." },
       { title: "Explainable Evidence Quotes", body: "Every flag returns the exact substring from the clinical note or claim field — ready to render inline in your scribe or EHR UI for clinician sign-off." },
@@ -234,7 +234,7 @@ claude mcp add --transport http proclaim \\
     proofLabel: "Deterministic edge execution on Cloudflare Workers · 0 hallucinated codes",
     mcpSnippet: `// Machine-readable discovery: GET /.well-known/mcp.json
 {
-  "name": "Proclaim",
+  "name": "PROclaim",
   "transport": "streamable-http",
   "endpoint": "https://proclaim.zvalos.workers.dev/mcp",
   "tools": ["precheck_visit", "scrub_claim", "parse_835", "draft_appeal", "..."]
@@ -307,7 +307,7 @@ ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd)}</script
 </head>
 <body>
 <header class="hdr"><div class="wrap">
-  <a class="logo" href="/"><span><em>Pro</em>claim</span></a>
+  <a class="logo" href="/"><span><em>PRO</em>claim</span></a>
   <nav>
     <a href="/denials">CARC Guides</a>
     <a href="/tools/835-decoder">835 Decoder</a>
@@ -322,7 +322,7 @@ ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd)}</script
 </div></header>
 ${body}
 <footer><div class="wrap">
-  <span>© 2026 Proclaim · Medical Context Protocol &amp; Model — We're not a feature, we're a category.</span>
+  <span>© 2026 PROclaim · Medical Context Protocol &amp; Model — We're not a feature, we're a category.</span>
   <span style="display:flex;gap:14px;flex-wrap:wrap">
     <a href="/denials">Denial Guides</a>
     <a href="/tools/835-decoder">Free 835 Decoder</a>
@@ -356,13 +356,13 @@ export function renderDenialsIndex(origin: string) {
     </a>`).join("");
 
   return layout({
-    title: "CARC Denial Code Playbooks & Appeal Guides — Proclaim",
-    description: "Fix and prevent the 12 highest-cost medical claim CARC denials (197, 50, 16, 97, 4, 29, 18, 96, 27, 31, 109, 204) with Proclaim.",
+    title: "CARC Denial Code Playbooks & Appeal Guides — PROclaim",
+    description: "Fix and prevent the 12 highest-cost medical claim CARC denials (197, 50, 16, 97, 4, 29, 18, 96, 27, 31, 109, 204) with PROclaim.",
     path: "/denials",
     origin,
     body: `
     <section class="hero-m"><div class="wrap">
-      <span class="pill">Proclaim · Denial Recovery Encyclopedia</span>
+      <span class="pill">PROclaim · Denial Recovery Encyclopedia</span>
       <h1>Medical Claim CARC Denial Playbooks</h1>
       <p class="lead">Root causes, pre-submission prevention rules, reconsideration appeal checklists, and exact MCP tool calls for the 12 most expensive payer denial codes.</p>
       <div style="display:flex;gap:10px;flex-wrap:wrap">
@@ -375,7 +375,7 @@ export function renderDenialsIndex(origin: string) {
       <div class="cta-bar">
         <div>
           <h2 style="color:#fff;margin-bottom:4px">Stop chasing CARC codes manually.</h2>
-          <p>Connect Claude or your EHR to Proclaim to scrub claims before submission and automate 835 appeals after. $0 upfront, up to $5,000 matching credit.</p>
+          <p>Connect Claude or your EHR to PROclaim to scrub claims before submission and automate 835 appeals after. $0 upfront, up to $5,000 matching credit.</p>
         </div>
         <a class="btn btn-amber" href="/signup">Get Protocol Access →</a>
       </div>
@@ -397,8 +397,8 @@ export function renderCarcGuide(g: CarcGuide, origin: string) {
   };
 
   return layout({
-    title: `CARC ${g.code} Denial Code (${g.title}) — Prevention & Appeal Guide | Proclaim`,
-    description: `How to fix, appeal, and prevent CARC ${g.code} (${g.title}) medical claim denials automatically with Proclaim.`,
+    title: `CARC ${g.code} Denial Code (${g.title}) — Prevention & Appeal Guide | PROclaim`,
+    description: `How to fix, appeal, and prevent CARC ${g.code} (${g.title}) medical claim denials automatically with PROclaim.`,
     path: `/denials/${g.slug}`,
     origin,
     jsonLd,
@@ -429,10 +429,10 @@ export function renderCarcGuide(g: CarcGuide, origin: string) {
       </div>
 
       <div class="card" style="margin-top:20px">
-        <span class="pill">Pre-Submission Prevention · Proclaim</span>
+        <span class="pill">Pre-Submission Prevention · PROclaim</span>
         <h2 style="margin-top:10px">Catch CARC ${h(g.code)} before the claim leaves your EHR.</h2>
         <p style="color:var(--sub)">${h(g.prevention)}</p>
-        <div class="dark-box" style="margin-top:14px"><pre>// Proclaim Tool: ${h(g.mcpTool)} · Rule: ${h(g.proclaimRule)}
+        <div class="dark-box" style="margin-top:14px"><pre>// PROclaim Tool: ${h(g.mcpTool)} · Rule: ${h(g.proclaimRule)}
 POST ${h(origin)}/mcp
 Authorization: Bearer dop_&lt;your-token&gt;
 
@@ -461,11 +461,11 @@ Authorization: Bearer dop_&lt;your-token&gt;
 
 export function renderVerticalPage(v: VerticalPage, origin: string) {
   const navLinks = VERTICAL_PAGES.map((x) =>
-    `<a class="btn ${x.slug === v.slug ? "btn-teal" : "btn-outline"}" href="/for/${h(x.slug)}" style="font-size:.82rem;padding:7px 12px">${h(x.badge.replace("Proclaim for ", ""))}</a>`
+    `<a class="btn ${x.slug === v.slug ? "btn-teal" : "btn-outline"}" href="/for/${h(x.slug)}" style="font-size:.82rem;padding:7px 12px">${h(x.badge.replace("PROclaim for ", ""))}</a>`
   ).join("");
 
   return layout({
-    title: `${v.badge} — Proclaim`,
+    title: `${v.badge} — PROclaim`,
     description: v.subhead,
     path: `/for/${v.slug}`,
     origin,
@@ -501,7 +501,7 @@ export function renderVerticalPage(v: VerticalPage, origin: string) {
 
 export function render835DecoderPage(origin: string) {
   return layout({
-    title: "Free X12 835 ERA Remittance Decoder & Appeal Generator — Proclaim",
+    title: "Free X12 835 ERA Remittance Decoder & Appeal Generator — PROclaim",
     description: "Paste any synthetic or de-identified X12 835 EDI remittance file to instantly decode CARC denial codes, dollars at risk, and draft reconsideration appeals. Free, stateless, zero retention.",
     path: "/tools/835-decoder",
     origin,
@@ -575,7 +575,7 @@ ediEl.value=SAMPLE;decode();`,
 
 export function renderEmCalculatorPage(origin: string) {
   return layout({
-    title: "Free AMA 2021 E/M Level & Modifier 25 Note Auditor — Proclaim",
+    title: "Free AMA 2021 E/M Level & Modifier 25 Note Auditor — PROclaim",
     description: "Free deterministic AMA 2021 E/M (99202-99215) calculator, missed add-on detector, and Modifier 25 checker. Quotes exact chart evidence with zero data retention.",
     path: "/tools/em-calculator",
     origin,
@@ -583,7 +583,7 @@ export function renderEmCalculatorPage(origin: string) {
     <section class="hero-m"><div class="wrap">
       <span class="pill">Free Viral Tool · AMA 2021 MDM + Time · Stateless</span>
       <h1>AMA 2021 E/M &amp; Modifier 25 Note Auditor</h1>
-      <p class="lead">Compare any synthetic visit note against billed CPT codes. Proclaim's deterministic Medical Context Model flags under-coding, over-coding, missed in-clinic add-ons, and missing Modifier 25 — quoting the exact chart text behind every flag.</p>
+      <p class="lead">Compare any synthetic visit note against billed CPT codes. PROclaim's deterministic Medical Context Model flags under-coding, over-coding, missed in-clinic add-ons, and missing Modifier 25 — quoting the exact chart text behind every flag.</p>
       <div style="display:flex;gap:10px;flex-wrap:wrap">
         <a class="btn btn-teal" href="/#live-model">Open Full Dual Sandbox (Note + CMS-1500/UB-04) →</a>
         <a class="btn btn-amber" href="/signup?utm_source=tool&utm_campaign=em_calculator">Connect via MCP ($0 Upfront)</a>
@@ -602,7 +602,7 @@ export function renderEmCalculatorPage(origin: string) {
           <button class="btn btn-teal" id="go" type="button" style="margin-top:12px">Audit Visit Note →</button>
         </div>
         <div class="dark-box">
-          <div style="font-family:var(--ff-mono);font-size:.78rem;color:#94a3b8;border-bottom:1px solid var(--obs-line);padding-bottom:10px;margin-bottom:12px" id="em-head">Proclaim Model Output</div>
+          <div style="font-family:var(--ff-mono);font-size:.78rem;color:#94a3b8;border-bottom:1px solid var(--obs-line);padding-bottom:10px;margin-bottom:12px" id="em-head">PROclaim Model Output</div>
           <pre id="em-out" style="color:#cbd5e1;font-size:.8rem">Running…</pre>
         </div>
       </div>

@@ -131,7 +131,7 @@ function nav(user, here) {
     ? [["/dashboard", "Dashboard"], ["/upload", "Upload denials"], ["/integrations", "Integrations & AI"], ["/hipaa", "HIPAA form"]]
     : [["/protocol", "Protocol"], ["/#pricing", "Pricing"], ["/login", "Log in"]];
   document.getElementById("nav").innerHTML =
-    `<a class="logo" href="/"><b>Pro</b>claim</a><nav aria-label="Main">` +
+    `<a class="logo" href="/"><b>PRO</b>claim</a><nav aria-label="Main">` +
     links.map(([h, t]) => `<a href="${h}" ${normPath(here) === normPath(h) ? 'aria-current="page"' : ""}>${t}</a>`).join("") + `</nav>` +
     (user ? profileMenuHtml(user, here) : `<a class="btn sm" href="/signup">Sign up</a>`);
   if (user) wireProfileMenu();

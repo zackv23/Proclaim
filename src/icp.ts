@@ -146,8 +146,8 @@ export function computeWhoWhereHow(raw: Partial<IcpClientRecord>): IcpClientReco
 
 export async function harvestNppesState(state: string, segment: string, limit = 15): Promise<IcpClientRecord[]> {
   const st = state.toUpperCase().slice(0, 2);
-  const url = `https://npiregistry.cms.hhs.gov/api/?version=2.1&enumeration_type=NPI-2&state=${encodeURIComponent(st)}&taxonomy_description=${encodeURIComponent(segment)}&limit=${Math.min(50, Math.max(1, limit))}`;
-  const r = await fetch(url, { headers: { accept: "application/json", "user-agent": "Proclaim-ICP/1.0" } }).catch(() => null);
+  const url = `https://npiregistry.cms.hhs.gov/api/?version=2.1&enumeration_type=NPI-2&address_purpose=LOCATION&state=${encodeURIComponent(st)}&taxonomy_description=${encodeURIComponent(segment)}&limit=${Math.min(50, Math.max(1, limit))}`;
+  const r = await fetch(url, { headers: { accept: "application/json", "user-agent": "PROclaim-ICP/1.0" } }).catch(() => null);
   if (!r || !r.ok) return [];
   const j = await r.json<any>().catch(() => ({}));
   const out: IcpClientRecord[] = [];

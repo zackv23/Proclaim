@@ -7,11 +7,13 @@ import {
 import { carcInfo, draftAppeal, looksLike835, parse835, parseCsv, type Denial } from "./eras";
 import { importDenials } from "./claims";
 import { handleMcp } from "./mcp";
+import { verifyAppleToken } from "./apple";
 import { precheckBatch, precheckVisit, type Visit } from "./precheck";
 import { checkClaim, checkClaimBatch, type Claim } from "./claimcheck";
 import { CARC_GUIDES, VERTICAL_PAGES, render835DecoderPage, renderCarcGuide, renderDenialsIndex, renderEmCalculatorPage, renderVerticalPage } from "./marketing";
 import { SEVEN_TOUCH_SEQUENCE, US_STATES, renderTouchEmail } from "./campaigns";
 import { computeWhoWhereHow, harvestNppesState, upsertIcpClients } from "./icp";
+import { analyzeEvidenceGap, listShadowRules, lookupPolicies, recordAppealOutcome, upsertPolicy, type PayerPolicy } from "./policy";
 
 type Vars = { user: { id: string; email: string; name: string; practice_id: string; auth_provider: string }; practice: { id: string; name: string; doctor_count: number; bonus_cents: number } };
 type C = Context<{ Bindings: Env; Variables: Vars }>;
@@ -198,7 +200,7 @@ app.get("/llms.txt", (c) => {
   logServerVisit(c, "ai_discovery", "/llms.txt", false);
   const origin = new URL(c.req.url).origin;
   return c.text(
-    `# Proclaim — Medical Context Protocol & Model\n\n` +
+    `# PROclaim — Medical Context Protocol & Model\n\n` +
     `> We're not a feature, we're a category. AI-native infrastructure for medical claim verification, CMS-1500/UB-04 scrubbing, X12 835 remittance parsing, and denial recovery.\n\n` +
     `## Endpoints\n` +
     `- Website: ${origin}/\n` +
@@ -239,7 +241,7 @@ app.get("/llms-full.txt", (c) => {
     `### ${v.badge} (${origin}/for/${v.slug})\n${v.headline}\n${v.subhead}\nProof: ${v.proofStat} — ${v.proofLabel}\n`
   ).join("\n");
   return c.text(
-    `# Proclaim — Complete Medical Context Protocol & Model Reference\n\n` +
+    `# PROclaim — Complete Medical Context Protocol & Model Reference\n\n` +
     `> We're not a feature, we're a category. Deterministic Streamable HTTP MCP server + clinical-to-claim verification model.\n\n` +
     `## Connect Any AI Agent in 1 Command\n` +
     `claude mcp add --transport http proclaim ${origin}/mcp --header "Authorization: Bearer dop_<token>"\n\n` +
@@ -257,7 +259,7 @@ app.get("/.well-known/mcp.json", (c) => {
   logServerVisit(c, "ai_discovery", "/.well-known/mcp.json", false);
   const origin = new URL(c.req.url).origin;
   return c.json({
-    name: "Proclaim",
+    name: "PROclaim",
     description: "Medical Context Protocol & Model — We're not a feature, we're a category.",
     protocol: "model-context-protocol",
     transport: "streamable-http",
@@ -321,7 +323,7 @@ app.post("/api/leads", async (c: C) => {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          text: `Proclaim Lead: ${email} (${practiceName ?? "Practice"}, ${doctors} providers, est. $${Math.round(estRecoverableCents / 100).toLocaleString()}/yr recoverable, $${(bonusCents / 100).toLocaleString()} credit tier)`,
+          text: `PROclaim Lead: ${email} (${practiceName ?? "Practice"}, ${doctors} providers, est. $${Math.round(estRecoverableCents / 100).toLocaleString()}/yr recoverable, $${(bonusCents / 100).toLocaleString()} credit tier)`,
         }),
       }).catch(() => {})
     );
@@ -482,6 +484,67 @@ app.post("/api/auth/logout", async (c: C) => {
   return c.json({ ok: true });
 });
 
+// ---------- iOS app sign-in ----------
+const APPLE_BUNDLE_ID = "com.zack.proclaim";
+const isChallenge = (v: string) => /^[A-Za-z0-9_-]{43}$/.test(v);
+
+async function issueAppCode(c: C, userId: string, challenge: string) {
+  const code = randomHex(32);
+  await c.env.DB.prepare("INSERT INTO app_auth_codes (code_hash,user_id,challenge,expires_at) VALUES (?,?,?,?)")
+    .bind(await sha256Hex(code), userId, challenge, isoPlus(120_000)).run();
+  return code;
+}
+
+app.post("/api/auth/apple", async (c: C) => {
+  const limited = await checkRateLimit(c, "apple", 20, 600);
+  if (limited) return limited;
+  const b = await c.req.json<any>().catch(() => ({}));
+  const nonce = String(b.nonce ?? ""), challenge = String(b.challenge ?? "");
+  if (!nonce || !isChallenge(challenge)) return c.json({ error: "Invalid sign-in request." }, 400);
+  const claims = await verifyAppleToken(String(b.identity_token ?? ""), APPLE_BUNDLE_ID, await sha256Hex(nonce));
+  if (!claims) return c.json({ error: "Could not verify Apple sign-in. Please try again." }, 401);
+
+  let u = await c.env.DB.prepare("SELECT id, practice_id FROM users WHERE apple_sub=?").bind(claims.sub).first<any>();
+  if (!u) {
+    const email = String(claims.email ?? "").trim().toLowerCase();
+    if (!email || String(claims.email_verified) !== "true") return c.json({ error: "A verified Apple email address is required." }, 400);
+    const existing = await c.env.DB.prepare("SELECT id, practice_id, auth_provider FROM users WHERE email=?").bind(email).first<any>();
+    // Link only to accounts whose email was already verified by Google; password sign-ups are unverified.
+    if (existing && existing.auth_provider !== "google") return c.json({ error: "An account with that email already exists. Log in with your password." }, 409);
+    if (existing) {
+      await c.env.DB.prepare("UPDATE users SET apple_sub=? WHERE id=?").bind(claims.sub, existing.id).run();
+      u = existing;
+    } else {
+      const practiceId = uid(), userId = uid();
+      const name = String(b.name ?? "").trim().slice(0, 120) || email.split("@")[0];
+      const { hash, salt } = await hashPassword(randomHex(32));
+      await c.env.DB.batch([
+        c.env.DB.prepare("INSERT INTO practices (id,name,doctor_count,bonus_cents,ref_code) VALUES (?,?,?,?,?)")
+          .bind(practiceId, `${name}'s Practice`, 1, bonusForDoctors(1), randomHex(4)),
+        c.env.DB.prepare("INSERT INTO users (id,practice_id,email,name,password_hash,password_salt,apple_sub,auth_provider) VALUES (?,?,?,?,?,?,?,?)")
+          .bind(userId, practiceId, email, name, hash, salt, claims.sub, "apple"),
+      ]);
+      u = { id: userId, practice_id: practiceId };
+      await audit(c, practiceId, userId, "signup_apple");
+    }
+  }
+  await audit(c, u.practice_id, u.id, "login_apple");
+  return c.json({ ok: true, code: await issueAppCode(c, u.id, challenge) });
+});
+
+// The app's web view redeems its one-time code here. The custom header cannot be sent by a cross-site page.
+app.get("/api/auth/app/session", async (c: C) => {
+  if (c.req.header("x-proclaim-app") !== "1") return c.json({ error: "app only" }, 403);
+  const codeHash = await sha256Hex(c.req.query("code") ?? "");
+  const row = await c.env.DB.prepare("DELETE FROM app_auth_codes WHERE code_hash=? RETURNING user_id, challenge, expires_at").bind(codeHash).first<any>();
+  if (!row || row.expires_at < new Date().toISOString() || !safeEqual(await pkceChallenge(c.req.query("verifier") ?? ""), row.challenge)) {
+    return c.redirect("/login?error=" + encodeURIComponent("Sign-in expired. Please try again."));
+  }
+  await startSession(c, row.user_id);
+  const signed = await c.env.DB.prepare("SELECT 1 x FROM hipaa_forms h JOIN users u ON u.practice_id=h.practice_id WHERE u.id=? AND h.form_version=?").bind(row.user_id, FORM_VERSION).first();
+  return c.redirect(signed ? "/dashboard" : "/hipaa");
+});
+
 // ---------- Google OAuth 2.0 + OIDC PKCE ----------
 app.get("/api/auth/providers", (c: C) =>
   c.json({ password: true, google: !!(c.env.GOOGLE_CLIENT_ID && c.env.GOOGLE_CLIENT_SECRET) }));
@@ -499,7 +562,9 @@ app.get("/api/auth/google", async (c: C) => {
   const next = safeNext(c.req.query("next"));
   const doctors = Math.max(1, Math.min(1000, Math.floor(Number(c.req.query("doctors")) || 1)));
   const ref = String(c.req.query("ref") ?? "").trim().toLowerCase().slice(0, 24);
-  const payload = base64Url(new TextEncoder().encode(JSON.stringify({ state, verifier, next, doctors, ref, exp: Date.now() + 600_000 })));
+  const appChallenge = c.req.query("app") ?? "";
+  const appCode = isChallenge(appChallenge) ? appChallenge : undefined;
+  const payload = base64Url(new TextEncoder().encode(JSON.stringify({ state, verifier, next, doctors, ref, app: appCode, exp: Date.now() + 600_000 })));
   const sig = await hmacHex(c.env.GOOGLE_CLIENT_SECRET, payload);
   setCookie(c, "oauth_state", `${payload}.${sig}`, {
     httpOnly: true, secure: new URL(c.req.url).protocol === "https:", sameSite: "Lax", path: "/api/auth/google", maxAge: 600,
@@ -531,7 +596,7 @@ app.get("/api/auth/google/callback", async (c: C) => {
   if (!code || !state || !payload || !sig) return fail("Invalid or expired Google sign-in session. Please try again.");
   const expectedSig = await hmacHex(c.env.GOOGLE_CLIENT_SECRET, payload);
   if (!safeEqual(sig, expectedSig)) return fail("Sign-in verification failed. Please try again.");
-  let st: { state: string; verifier: string; next: string; doctors: number; ref?: string; exp: number };
+  let st: { state: string; verifier: string; next: string; doctors: number; ref?: string; app?: string; exp: number };
   try {
     const pad = payload.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (payload.length % 4)) % 4);
     st = JSON.parse(atob(pad));
@@ -568,8 +633,9 @@ app.get("/api/auth/google/callback", async (c: C) => {
     if (!u.google_sub) {
       await c.env.DB.prepare("UPDATE users SET google_sub=? WHERE id=?").bind(sub, u.id).run();
     }
-    await startSession(c, u.id);
     await audit(c, u.practice_id, u.id, "login_google");
+    if (st.app) return c.redirect(`proclaim://auth?code=${await issueAppCode(c, u.id, st.app)}`);
+    await startSession(c, u.id);
     return c.redirect(safeNext(st.next));
   }
 
@@ -596,8 +662,9 @@ app.get("/api/auth/google/callback", async (c: C) => {
     );
   }
   await c.env.DB.batch(gStmts);
-  await startSession(c, userId);
   await audit(c, practiceId, userId, "signup_google", referrer ? `referred_by ${referrer.id}` : undefined);
+  if (st.app) return c.redirect(`proclaim://auth?code=${await issueAppCode(c, userId, st.app)}`);
+  await startSession(c, userId);
   return c.redirect("/hipaa");
 });
 
@@ -608,6 +675,9 @@ app.use("/api/tokens/*", requireAuth); app.use("/api/tokens", requireAuth);
 app.use("/api/connections/*", requireAuth); app.use("/api/connections", requireAuth);
 app.use("/api/precheck", requireAuth);
 app.use("/api/claimcheck", requireAuth);
+app.use("/api/policies", requireAuth);
+app.use("/api/appeals/*", requireAuth);
+app.use("/api/shadow-rules", requireAuth);
 app.use("/api/billing/status", requireAuth);
 app.use("/api/billing/setup-payment", requireAuth);
 app.use("/api/billing/checkout", requireAuth);
@@ -732,7 +802,7 @@ app.post("/api/settings/password", async (c: C) => {
   const nextPw = String(b.new_password ?? "");
   if (nextPw.length < 12) return c.json({ error: "New password must be at least 12 characters." }, 400);
   const row = await c.env.DB.prepare("SELECT password_hash, password_salt, COALESCE(auth_provider,'password') auth_provider FROM users WHERE id=?").bind(u.id).first<any>();
-  if (row.auth_provider !== "google") {
+  if (!["google", "apple"].includes(row.auth_provider)) {
     const { hash } = await hashPassword(String(b.current_password ?? ""), row.password_salt);
     if (!safeEqual(hash, row.password_hash)) return c.json({ error: "Current password is incorrect." }, 403);
   }
@@ -751,7 +821,7 @@ app.delete("/api/account", async (c: C) => {
   const u = c.get("user"), p = c.get("practice");
   if (b.confirm !== "DELETE") return c.json({ error: 'Type DELETE to confirm.' }, 400);
   const row = await c.env.DB.prepare("SELECT password_hash, password_salt, COALESCE(auth_provider,'password') auth_provider FROM users WHERE id=?").bind(u.id).first<any>();
-  if (row.auth_provider !== "google") {
+  if (!["google", "apple"].includes(row.auth_provider)) {
     const { hash } = await hashPassword(String(b.password ?? ""), row.password_salt);
     if (!safeEqual(hash, row.password_hash)) return c.json({ error: "Incorrect password." }, 403);
   }
@@ -1036,6 +1106,81 @@ app.post("/api/claimcheck", async (c: C) => {
   return c.json(out);
 });
 
+// ---------- payer policies, evidence-to-policy gap audit, and shadow-rule learning loop ----------
+app.get("/api/policies", async (c: C) => {
+  const policies = await lookupPolicies(c.env.DB, {
+    payer: c.req.query("payer") || undefined,
+    cpt_code: c.req.query("cpt_code") || undefined,
+    carc: c.req.query("carc") || undefined,
+  });
+  return c.json({ count: policies.length, policies });
+});
+
+app.post("/api/policies", async (c: C) => {
+  const b = await c.req.json<PayerPolicy>().catch(() => null);
+  if (!b || !b.payer || !b.policy_id || !b.title || !Array.isArray(b.criteria))
+    return c.json({ error: "send { payer, policy_id, title, cpt_codes, carc_codes, criteria }" }, 400);
+  const id = await upsertPolicy(c.env.DB, {
+    ...b,
+    cpt_codes: Array.isArray(b.cpt_codes) ? b.cpt_codes : [],
+    carc_codes: Array.isArray(b.carc_codes) ? b.carc_codes : [],
+  });
+  await audit(c, c.get("practice").id, c.get("user").id, "policy_upsert", `${b.payer}:${b.policy_id}`);
+  return c.json({ id, ok: true });
+});
+
+app.post("/api/appeals/audit", async (c: C) => {
+  if (!(await hipaaSigned(c))) return c.json({ error: "sign the HIPAA release first" }, 409);
+  const b = await c.req.json<any>().catch(() => null);
+  if (!b || !b.claim_id || !b.payer || !b.cpt_code || !b.carc || typeof b.note !== "string")
+    return c.json({ error: "send { claim_id, payer, cpt_code, carc, note, denied_amount?, payer_icn? }" }, 400);
+  const policies = await lookupPolicies(c.env.DB, {
+    payer: String(b.payer),
+    cpt_code: String(b.cpt_code),
+    carc: String(b.carc),
+  });
+  const result = analyzeEvidenceGap(
+    {
+      claim_id: String(b.claim_id),
+      payer: String(b.payer),
+      cpt_code: String(b.cpt_code),
+      carc: String(b.carc),
+      note: b.note,
+      denied_cents: b.denied_amount ? Math.round(Number(b.denied_amount) * 100) : 0,
+      payer_icn: b.payer_icn ? String(b.payer_icn) : null,
+      practice_name: c.get("practice").name,
+    },
+    policies
+  );
+  await audit(c, c.get("practice").id, c.get("user").id, "appeal_audit", `${b.claim_id} readiness=${result.readiness_score}`);
+  return c.json(result);
+});
+
+app.post("/api/appeals/outcome", async (c: C) => {
+  const b = await c.req.json<any>().catch(() => null);
+  if (!b || !b.claim_id || !b.payer || !b.cpt_code || !b.carc || !["overturned", "upheld", "partial"].includes(b.outcome))
+    return c.json({ error: "send { claim_id, payer, cpt_code, carc, outcome: overturned|upheld|partial }" }, 400);
+  const saved = await recordAppealOutcome(c.env.DB, c.get("practice").id, {
+    claim_id: String(b.claim_id),
+    payer: String(b.payer),
+    cpt_code: String(b.cpt_code),
+    carc: String(b.carc),
+    outcome: b.outcome,
+    icd10_codes: Array.isArray(b.icd10_codes) ? b.icd10_codes : [],
+    modifiers: Array.isArray(b.modifiers) ? b.modifiers : [],
+    policy_id: b.policy_id ? String(b.policy_id) : null,
+    winning_evidence: b.winning_evidence ? String(b.winning_evidence) : null,
+    recovered_cents: b.recovered_amount ? Math.round(Number(b.recovered_amount) * 100) : 0,
+  });
+  await audit(c, c.get("practice").id, c.get("user").id, "appeal_outcome", `${b.claim_id} ${b.outcome}`);
+  return c.json(saved);
+});
+
+app.get("/api/shadow-rules", async (c: C) => {
+  const rules = await listShadowRules(c.env.DB, c.req.query("payer") || undefined);
+  return c.json({ count: rules.length, rules });
+});
+
 // ---------- public stateless synthetic demo endpoint (no storage, no PHI) ----------
 app.post("/api/demo/precheck", async (c: C) => {
   const limited = await checkRateLimit(c, "demo", 60, 60);
@@ -1196,9 +1341,9 @@ app.post("/api/billing/checkout", async (c: C) => {
     params["line_items[0][price_data][currency]"] = "usd";
     params["line_items[0][price_data][unit_amount]"] = String(amountCents);
     params["line_items[0][price_data][product_data][name]"] =
-      kind === "enterprise_monthly" ? "Proclaim — Enterprise Protocol Plan"
-      : kind === "priority_onboarding" ? "Proclaim — Priority EHR & MCP Onboarding"
-      : "Proclaim — Protocol Recovery Fees";
+      kind === "enterprise_monthly" ? "PROclaim — Enterprise Protocol Plan"
+      : kind === "priority_onboarding" ? "PROclaim — Priority EHR & MCP Onboarding"
+      : "PROclaim — Protocol Recovery Fees";
     if (kind === "enterprise_monthly") params["line_items[0][price_data][recurring][interval]"] = "month";
   }
   const res = await stripePost(c.env, "/checkout/sessions", params);
@@ -1399,7 +1544,7 @@ app.get("/api/campaigns/nppes", async (c: C) => {
   const state = String(c.req.query("state") || "TX").toUpperCase().slice(0, 2);
   const taxonomy = String(c.req.query("taxonomy") || "Urgent Care").trim().slice(0, 80);
   const limit = Math.max(1, Math.min(50, Math.floor(Number(c.req.query("limit")) || 20)));
-  const url = `https://npiregistry.cms.hhs.gov/api/?version=2.1&enumeration_type=NPI-2&state=${encodeURIComponent(state)}&taxonomy_description=${encodeURIComponent(taxonomy)}&limit=${limit}`;
+  const url = `https://npiregistry.cms.hhs.gov/api/?version=2.1&enumeration_type=NPI-2&address_purpose=LOCATION&state=${encodeURIComponent(state)}&taxonomy_description=${encodeURIComponent(taxonomy)}&limit=${limit}`;
   const r = await fetch(url, { headers: { accept: "application/json" } }).catch(() => null);
   if (!r || !r.ok) return c.json({ error: "CMS NPPES Registry lookup failed" }, 502);
   const j = await r.json<any>().catch(() => ({}));
@@ -1447,9 +1592,9 @@ app.post("/api/campaigns", async (c: C) => {
   const segment = String(b.segment ?? "Urgent Care").trim().slice(0, 80);
   const states = String(b.states ?? "ALL").trim().toUpperCase().slice(0, 200) || "ALL";
   const dailyCap = Math.max(1, Math.min(500, Math.floor(Number(b.daily_cap) || 50)));
-  const senderName = String(b.sender_name ?? `${u.name} · Proclaim`).trim().slice(0, 100);
+  const senderName = String(b.sender_name ?? `${u.name} · PROclaim`).trim().slice(0, 100);
   const replyTo = String(b.reply_to ?? u.email).trim().toLowerCase().slice(0, 160);
-  const physicalAddress = String(b.physical_address ?? "Proclaim · United States").trim().slice(0, 200);
+  const physicalAddress = String(b.physical_address ?? "PROclaim · United States").trim().slice(0, 200);
   const id = uid();
   await c.env.DB.prepare(
     "INSERT INTO campaigns (id,practice_id,name,segment,states,status,daily_cap,sender_name,reply_to,physical_address) VALUES (?,?,?,?,?,'draft',?,?,?,?)"
@@ -1630,7 +1775,7 @@ const handleUnsub = async (c: C) => {
       c.env.DB.prepare("UPDATE campaign_prospects SET status='unsubscribed' WHERE email=?").bind(row.email),
     ]);
   }
-  return c.html(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Unsubscribed — Proclaim</title><link rel="stylesheet" href="/styles.css"></head><body><main class="wrap" style="max-width:540px;padding:64px 16px;text-align:center"><div class="card"><h1>You're unsubscribed</h1><p>We've removed your email from all Proclaim outbound campaigns permanently. You will not receive further follow-ups.</p><p><a class="btn ghost sm" href="/">Return to Proclaim</a></p></div></main></body></html>`);
+  return c.html(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Unsubscribed — PROclaim</title><link rel="stylesheet" href="/styles.css"></head><body><main class="wrap" style="max-width:540px;padding:64px 16px;text-align:center"><div class="card"><h1>You're unsubscribed</h1><p>We've removed your email from all PROclaim outbound campaigns permanently. You will not receive further follow-ups.</p><p><a class="btn ghost sm" href="/">Return to PROclaim</a></p></div></main></body></html>`);
 };
 app.get("/unsubscribe/:token", handleUnsub);
 app.post("/unsubscribe/:token", handleUnsub);

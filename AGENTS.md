@@ -3,7 +3,7 @@
 Single canonical rulebook for `Proclaim` (symlinked by `CLAUDE.md` and `GEMINI.md`).
 
 ## Product & Deployment State
-- **Brand:** Proclaim — *Medical Context Protocol & Model* ("We're not a feature, we're a category.").
+- **Brand:** PROclaim (rebranded 2026-12-21; proactive pre-claim checker, "Stop denials before they start") — *Medical Context Protocol & Model* ("We're not a feature, we're a category.").
 - **Worker:** `proclaim` on Cloudflare account `942e50de2b259c5d0290bb04b5821ebe` (`zvalos` subdomain) → `https://proclaim.zvalos.workers.dev`
 - **D1 Database:** `proclaim` (`05135acf-df6f-4180-82a3-2514982fca02`, WNAM); `migrations/0001_init.sql` applied.
 - **R2:** Optional/disabled until enabled on the Cloudflare account (`Env.FILES` optional).

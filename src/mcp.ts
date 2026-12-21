@@ -4,6 +4,7 @@ import { carcInfo, draftAppeal, parse835 } from "./eras";
 import { importDenials } from "./claims";
 import { precheckVisit, type Visit } from "./precheck";
 import { checkClaim, type Claim } from "./claimcheck";
+import { analyzeEvidenceGap, getShadowWarnings, listShadowRules, lookupPolicies, recordAppealOutcome } from "./policy";
 
 const TOOLS = [
   { name: "get_summary", description: "Totals of denied revenue and claim counts by status for the practice.", inputSchema: { type: "object", properties: {} } },
@@ -16,7 +17,7 @@ const TOOLS = [
   { name: "list_connections", description: "List connected EHR/EMR/practice-management/billing systems and their status.", inputSchema: { type: "object", properties: {} } },
   {
     name: "precheck_visit",
-    description: "Run the Proclaim Medical Context Model on a visit note vs billed CPT codes (AMA 2021 E/M, missed add-ons, Modifier 25). Stateless; quotes note evidence.",
+    description: "Run the PROclaim Medical Context Model on a visit note vs billed CPT codes (AMA 2021 E/M, missed add-ons, Modifier 25). Stateless; quotes note evidence.",
     inputSchema: {
       type: "object",
       properties: {
@@ -32,13 +33,72 @@ const TOOLS = [
   },
   {
     name: "scrub_claim",
-    description: "Run the Proclaim CMS-1500 / UB-04 claim scrubber (NPI, ICD-10, pointers, timely filing, medical necessity, duplicates, optional visit precheck). Stateless.",
+    description: "Run the PROclaim CMS-1500 / UB-04 claim scrubber (NPI, ICD-10, pointers, timely filing, medical necessity, duplicates, optional visit precheck) plus learned payer shadow-rule warnings.",
     inputSchema: {
       type: "object",
       properties: {
         claim: { type: "object", description: "Structured CMS-1500 or UB-04 claim object." },
       },
       required: ["claim"],
+    },
+  },
+  {
+    name: "lookup_payer_policy",
+    description: "Retrieve matching public CMS NCD/LCD and payer medical coverage policies and required criteria by payer, CPT/HCPCS code, and/or CARC.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        payer: { type: "string" },
+        cpt_code: { type: "string" },
+        carc: { type: "string" },
+      },
+    },
+  },
+  {
+    name: "audit_denial_gap",
+    description: "Cross-reference a denied claim and clinical note against matching payer policy criteria, returning a MET/MISSING checklist and a payer-ready cited appeal packet.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        claim_id: { type: "string" },
+        payer: { type: "string" },
+        cpt_code: { type: "string" },
+        carc: { type: "string" },
+        note: { type: "string" },
+        denied_amount: { type: "number" },
+        payer_icn: { type: "string" },
+      },
+      required: ["claim_id", "payer", "cpt_code", "carc", "note"],
+    },
+  },
+  {
+    name: "record_appeal_outcome",
+    description: "Log an appeal outcome (overturned, upheld, partial) into the continuous learning loop and automatically update payer shadow rules.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        claim_id: { type: "string" },
+        payer: { type: "string" },
+        cpt_code: { type: "string" },
+        carc: { type: "string" },
+        outcome: { type: "string", enum: ["overturned", "upheld", "partial"] },
+        icd10_codes: { type: "array", items: { type: "string" } },
+        modifiers: { type: "array", items: { type: "string" } },
+        policy_id: { type: "string" },
+        winning_evidence: { type: "string" },
+        recovered_amount: { type: "number" },
+      },
+      required: ["claim_id", "payer", "cpt_code", "carc", "outcome"],
+    },
+  },
+  {
+    name: "list_shadow_rules",
+    description: "List learned unwritten payer shadow rules derived from historical appeal outcomes.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        payer: { type: "string" },
+      },
     },
   },
 ];
@@ -103,7 +163,63 @@ async function callTool(env: Env, practiceId: string, practiceName: string, name
       const claim = (a?.claim ?? a) as Claim;
       const bad = validateClaimInput(claim);
       if (bad) return { ...text(`Invalid claim: ${bad}`), isError: true };
-      return text(checkClaim(claim));
+      const res = checkClaim(claim);
+      const cpts = (claim.lines ?? []).map((l: any) => String(l.cpt || l.code || "")).filter(Boolean);
+      const payerName = (claim as any).payer || (claim as any).payer_name || "";
+      const shadow_warnings = await getShadowWarnings(env.DB, payerName, cpts);
+      return text(shadow_warnings.length ? { ...res, shadow_warnings } : res);
+    }
+    case "lookup_payer_policy": {
+      const policies = await lookupPolicies(env.DB, {
+        payer: a?.payer ? String(a.payer) : undefined,
+        cpt_code: a?.cpt_code ? String(a.cpt_code) : undefined,
+        carc: a?.carc ? String(a.carc) : undefined,
+      });
+      return text({ count: policies.length, policies });
+    }
+    case "audit_denial_gap": {
+      if (!a?.claim_id || !a?.payer || !a?.cpt_code || !a?.carc || typeof a?.note !== "string")
+        return { ...text("Required: claim_id, payer, cpt_code, carc, note"), isError: true };
+      const policies = await lookupPolicies(env.DB, {
+        payer: String(a.payer),
+        cpt_code: String(a.cpt_code),
+        carc: String(a.carc),
+      });
+      const result = analyzeEvidenceGap(
+        {
+          claim_id: String(a.claim_id),
+          payer: String(a.payer),
+          cpt_code: String(a.cpt_code),
+          carc: String(a.carc),
+          note: a.note,
+          denied_cents: a.denied_amount ? Math.round(Number(a.denied_amount) * 100) : 0,
+          payer_icn: a.payer_icn ? String(a.payer_icn) : null,
+          practice_name: practiceName,
+        },
+        policies
+      );
+      return text(result);
+    }
+    case "record_appeal_outcome": {
+      if (!a?.claim_id || !a?.payer || !a?.cpt_code || !a?.carc || !["overturned", "upheld", "partial"].includes(a?.outcome))
+        return { ...text("Required: claim_id, payer, cpt_code, carc, outcome (overturned|upheld|partial)"), isError: true };
+      const saved = await recordAppealOutcome(env.DB, practiceId, {
+        claim_id: String(a.claim_id),
+        payer: String(a.payer),
+        cpt_code: String(a.cpt_code),
+        carc: String(a.carc),
+        outcome: a.outcome,
+        icd10_codes: Array.isArray(a.icd10_codes) ? a.icd10_codes : [],
+        modifiers: Array.isArray(a.modifiers) ? a.modifiers : [],
+        policy_id: a.policy_id ? String(a.policy_id) : null,
+        winning_evidence: a.winning_evidence ? String(a.winning_evidence) : null,
+        recovered_cents: a.recovered_amount ? Math.round(Number(a.recovered_amount) * 100) : 0,
+      });
+      return text(saved);
+    }
+    case "list_shadow_rules": {
+      const rules = await listShadowRules(env.DB, a?.payer ? String(a.payer) : undefined);
+      return text({ count: rules.length, rules });
     }
   }
   return { ...text("Unknown tool"), isError: true };
@@ -116,7 +232,7 @@ export async function handleMcp(env: Env, practiceId: string, practiceName: stri
       switch (m.method) {
         case "initialize":
           return ok(m.id, { protocolVersion: m.params?.protocolVersion ?? "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "proclaim", version: "0.3.0" },
-            instructions: "Proclaim — Medical Context Protocol & Model. Tools for pre-submission E/M auditing, CMS-1500/UB-04 claim scrubbing, X12 835 parsing, CARC triage, and denial recovery. Contains PHI: use only within HIPAA-compliant workflows." });
+            instructions: "PROclaim — Medical Context Protocol & Model. Tools for pre-submission E/M auditing, CMS-1500/UB-04 claim scrubbing, X12 835 parsing, CARC triage, and denial recovery. Contains PHI: use only within HIPAA-compliant workflows." });
         case "ping": return ok(m.id, {});
         case "tools/list": return ok(m.id, { tools: TOOLS });
         case "tools/call": return ok(m.id, await callTool(env, practiceId, practiceName, m.params?.name, m.params?.arguments ?? {}));

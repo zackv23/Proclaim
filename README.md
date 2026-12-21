@@ -1,4 +1,4 @@
-# Proclaim — Medical Context Protocol & Model
+# PROclaim — Medical Context Protocol & Model
 
 > **We're not a feature, we're a category.**
 
@@ -6,7 +6,7 @@ One Cloudflare Worker serves the marketing & interactive live-model website (`pu
 
 Live URL: `https://proclaim.zvalos.workers.dev`
 
-## What Proclaim Does
+## What PROclaim Does
 - **Medical Context Protocol (`POST /mcp`):** Streamable HTTP JSON-RPC 2.0 server with 10 tools (`precheck_visit`, `scrub_claim`, `get_summary`, `list_claims`, `get_claim`, `update_claim_status`, `add_denial`, `parse_835`, `draft_appeal`, `list_connections`).
 - **Medical Context Model (`src/precheck.ts`, `src/claimcheck.ts`):**
   - AMA 2021 E/M auditing (MDM 2-of-3 or total time), negation-aware, flagging under-coding and over-coding with exact quoted note evidence.

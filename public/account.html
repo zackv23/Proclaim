@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Account — Proclaim</title><link rel="stylesheet" href="/styles.css"></head><body>
+<title>Account — PROclaim</title><meta name="description" content="Manage your PROclaim account, sign out or delete your practice data."><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#0b1220"><link rel="canonical" href="https://proclaim.zvalos.workers.dev/account"><meta property="og:type" content="website"><meta property="og:site_name" content="PROclaim"><meta property="og:url" content="https://proclaim.zvalos.workers.dev/account"><meta property="og:title" content="Account — PROclaim"><meta property="og:description" content="Manage your PROclaim account, sign out or delete your practice data."><meta property="og:image" content="https://proclaim.zvalos.workers.dev/og-card.jpg"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Account — PROclaim"><meta name="twitter:description" content="Manage your PROclaim account, sign out or delete your practice data."><meta name="twitter:image" content="https://proclaim.zvalos.workers.dev/og-card.jpg"><link rel="stylesheet" href="/styles.css"></head><body>
 <header class="top"><div class="wrap" id="nav"></div></header>
 <main class="wrap" style="max-width:640px;padding-top:24px;padding-bottom:40px"><h1>Account</h1>
 <div class="card"><p><strong id="nm"></strong><br><span id="em"></span><br><span id="pr"></span></p>
@@ -10,7 +10,7 @@
 <label>Type DELETE to confirm<input name="confirm" autocomplete="off" required></label><div class="msg err" id="m" hidden role="alert"></div><button class="btn danger">Permanently delete my account</button></form></div>
 </main><script src="/app.js"></script><script>
 (async()=>{const u=await me();if(!u)return;nav(u.user,"/account");nm.textContent=u.user.name;em.textContent=u.user.email;pr.textContent=u.practice.name;
-if(u.user.auth_provider==="google"){pwrow.hidden=true;df.password.required=false;}
+if(u.user.auth_provider==="google"||u.user.auth_provider==="apple"){pwrow.hidden=true;df.password.required=false;}
 lo.onclick=async()=>{await api("/api/auth/logout",{method:"POST"});location.href="/"};
 df.onsubmit=async e=>{e.preventDefault();if(!confirm("Delete your account and ALL data permanently?"))return;
  try{await api("/api/account",{method:"DELETE",body:Object.fromEntries(new FormData(df))});location.href="/?deleted=1"}catch(x){show(m,x.message)}}})();

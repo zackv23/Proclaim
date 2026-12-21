@@ -1,0 +1,30 @@
+name: Continuous Versioned Backup & Sync
+
+on:
+  push:
+    branches: ["**"]
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  snapshot-backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Tag rolling version snapshot
+        run: |
+          git config user.name "gh-autosync-bot"
+          git config user.email "gh-autosync-bot@users.noreply.github.com"
+          STAMP=$(date -u +"%Y%m%d-%H%M%S")
+          SHORT=$(git rev-parse --short HEAD)
+          TAG="backup/${STAMP}-${SHORT}"
+          git tag -f "$TAG" HEAD
+          git push origin "refs/tags/$TAG" --force || true

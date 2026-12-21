@@ -27,7 +27,7 @@ Most {{specialty}} practices in {{state}} track payer denials — typically 8–
 
 What never appears on an 835 remittance is front-end leakage: visits billed at 99213 when documented MDM or time supports 99214, plus in-clinic nebulizers, rapid tests, splints, and IM drugs documented in the note but never billed on the CMS-1500.
 
-We built Proclaim (Medical Context Protocol & Model) — not another billing dashboard, but AI-native infrastructure that catches both before submission and automates X12 835 appeals after.
+We built PROclaim (Medical Context Protocol & Model) — not another billing dashboard, but AI-native infrastructure that catches both before submission and automates X12 835 appeals after.
 
 • $0 upfront (3% on denied pre-auths + 1/3 on other denials)
 • Up to {{credit_tier}} in dollar-for-dollar year-end matching credit through Dec 31, 2026
@@ -51,7 +51,7 @@ No pitch deck needed — you can test our live Medical Context Model right now w
 2. Free AMA 2021 E/M & Modifier 25 Note Auditor (quotes exact chart text):
 {{em_url}}
 
-In our 2,000-claim synthetic benchmark (CMS-1500 & UB-04), clearinghouse syntax checks caught only 178 of 721 seeded errors. Proclaim caught 100% with zero false positives.
+In our 2,000-claim synthetic benchmark (CMS-1500 & UB-04), clearinghouse syntax checks caught only 178 of 721 seeded errors. PROclaim caught 100% with zero false positives.
 
 Worth trying one sample encounter?
 
@@ -63,13 +63,13 @@ Worth trying one sample encounter?
     subject: "The #1 objection clinicians ask about AI coding",
     text: `Hi {{first_name}},
 
-Whenever I show Proclaim to {{specialty}} owners in {{state}}, the first question is always:
+Whenever I show PROclaim to {{specialty}} owners in {{state}}, the first question is always:
 "Will AI aggressively upcode us and trigger a payer audit?"
 
 No — and that's why we built a deterministic Medical Context Model instead of a black-box LLM:
 • Bidirectional accuracy: flags over-coded visits (e.g., viral URI billed as 99214) just as strictly as under-coded ones.
 • Exact chart evidence: every single flag quotes the exact sentence from the visit note or CMS-1500/UB-04 field.
-• Human-in-command: Proclaim never alters or submits a claim without certified coder or clinician confirmation.
+• Human-in-command: PROclaim never alters or submits a claim without certified coder or clinician confirmation.
 
 See the 10-tool protocol spec here: {{protocol_url}}
 
@@ -83,7 +83,7 @@ See the 10-tool protocol spec here: {{protocol_url}}
 
 Payers already deploy automated engines that deny claims in milliseconds. Fighting back with human click-queues 45 days later is a losing game.
 
-Proclaim is the Medical Context Protocol & Model — infrastructure that Claude, your EHR copilot, or your RCM team talks to directly over Streamable HTTP MCP:
+PROclaim is the Medical Context Protocol & Model — infrastructure that Claude, your EHR copilot, or your RCM team talks to directly over Streamable HTTP MCP:
 • precheck_visit — AMA 2021 E/M, missed add-ons, Modifier 25
 • scrub_claim — 29 CMS-1500/837P & UB-04/837I checks + NCCI/MUE loaders
 • parse_835 & draft_appeal — instant CARC triage & reconsideration letters
@@ -100,7 +100,7 @@ Explore how {{specialty}} teams use it: {{vertical_url}}
 
 Most practices delay fixing denial leakage because they dread a 90-day EHR IT integration.
 
-Proclaim takes 5 minutes:
+PROclaim takes 5 minutes:
 1. Create an account & e-sign the HIPAA release.
 2. Send one 7-day AES-GCM encrypted EZ Quick Connect link to your biller/EHR admin (Epic, athenahealth, eClinicalWorks, NextGen, Waystar, Availity, etc.) — or drop an X12 835 file directly.
 3. Connect Claude or your RCM workflow with one MCP token.
@@ -217,7 +217,7 @@ export function renderTouchEmail(touch: SequenceTouch, ctx: RenderContext) {
 ${htmlParagraphs}
 <hr style="border:0;border-top:1px solid #e2e8f0;margin:24px 0 14px">
 <p style="font-size:12px;color:#64748b;margin:0">
-  <strong>Proclaim</strong> · Medical Context Protocol &amp; Model — We're not a feature, we're a category.<br>
+  <strong>PROclaim</strong> · Medical Context Protocol &amp; Model — We're not a feature, we're a category.<br>
   ${escHtml(ctx.physicalAddress)} · <a href="${escHtml(unsubUrl)}" style="color:#64748b">Unsubscribe in 1 click</a>
 </p>
 <img src="${escHtml(ctx.origin)}/api/track/open/${encodeURIComponent(ctx.sendId)}.gif" width="1" height="1" alt="" style="display:block;border:0">

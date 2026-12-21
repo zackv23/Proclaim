@@ -1,4 +1,4 @@
-# Proclaim — Marketing Engine CI/CD Status (2026-12-14)
+# Proclaim — Marketing Engine CI/CD Status (2026-12-21)
 
 - **Live Worker:** `https://proclaim.zvalos.workers.dev`
 - **Autonomous Outbound Cron:** `0 14 * * 1-5` (Mon–Fri 14:00 UTC / 9:00 AM ET via Cloudflare Cron Triggers + Resend)
